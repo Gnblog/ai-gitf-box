@@ -16,12 +16,13 @@ export async function POST(request: Request) {
 
   const memories = await findRelevantMemories(session.intent);
   const result = await generateGiftPlans(session.intent, memories);
-  const updatedSession = await updateSessionPlans(session.id, result.plans, result.source, memories.length);
+  const updatedSession = await updateSessionPlans(session.id, result.plans, result.source, memories.length, result.fallbackReason);
 
   return NextResponse.json({
     sessionId: session.id,
     source: result.source,
     memoryUsed: memories.length,
+    fallbackReason: result.fallbackReason,
     plans: updatedSession?.plans || result.plans
   });
 }

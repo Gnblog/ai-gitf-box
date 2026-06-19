@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Boxes } from "lucide-react";
+import { AlertCircle, ArrowLeft, Boxes } from "lucide-react";
 import { PlanCard } from "@/components/PlanCard";
 import { RegeneratePlansButton } from "@/components/RegeneratePlansButton";
 import { getSession } from "@/lib/store";
@@ -45,6 +45,16 @@ export default async function PlansPage({ params }: Props) {
           </div>
         </div>
       </section>
+
+      {session.source === "fallback" ? (
+        <section className="flex items-start gap-3 rounded-lg border border-marigold/35 bg-marigold/12 p-4 text-sm text-ink shadow-soft">
+          <AlertCircle className="mt-0.5 shrink-0 text-coral" size={20} aria-hidden="true" />
+          <div>
+            <p className="font-bold">AI 调用没有成功，当前展示的是本地 fallback 方案。</p>
+            <p className="mt-1 leading-6 text-ink/68">{session.fallbackReason || "没有可用的 OpenAI 调用结果，系统已自动使用本地规划器保证流程可继续。"}</p>
+          </div>
+        </section>
+      ) : null}
 
       <section className="grid gap-5 lg:grid-cols-3">
         {session.plans.map((plan) => (

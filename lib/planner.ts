@@ -5,6 +5,12 @@ import type { GiftIntent, GiftPlan, MemoryContext, Product } from "./types";
 type PlannerResult = {
   plans: GiftPlan[];
   source: "openai" | "fallback";
+  fallbackReason?: string;
+};
+
+type OpenAiAttempt = {
+  plans: GiftPlan[] | null;
+  fallbackReason?: string;
 };
 
 const planThemes = [
@@ -26,24 +32,28 @@ const planThemes = [
 ];
 
 export async function generateGiftPlans(intent: GiftIntent, memories: MemoryContext[] = []): Promise<PlannerResult> {
-  const openAiPlans = await tryOpenAiPlans(intent, memories);
+  const openAiAttempt = await tryOpenAiPlans(intent, memories);
 
-  if (openAiPlans) {
+  if (openAiAttempt.plans) {
     return {
-      plans: openAiPlans,
+      plans: openAiAttempt.plans,
       source: "openai"
     };
   }
 
   return {
     plans: fallbackPlans(intent, memories),
-    source: "fallback"
+    source: "fallback",
+    fallbackReason: openAiAttempt.fallbackReason || "OpenAI 生成没有成功，已使用本地 fallback 规划器。"
   };
 }
 
-async function tryOpenAiPlans(intent: GiftIntent, memories: MemoryContext[]): Promise<GiftPlan[] | null> {
+async function tryOpenAiPlans(intent: GiftIntent, memories: MemoryContext[]): Promise<OpenAiAttempt> {
   if (!process.env.OPENAI_API_KEY) {
-    return null;
+    return {
+      plans: null,
+      fallbackReason: "未读取到 OPENAI_API_KEY。请确认已配置 .env.local，并重启 dev server。"
+    };
   }
 
   try {
@@ -106,13 +116,28 @@ async function tryOpenAiPlans(intent: GiftIntent, memories: MemoryContext[]): Pr
 
     const content = response.choices[0]?.message?.content;
     if (!content) {
-      return null;
+      return {
+        plans: null,
+        fallbackReason: "OpenAI 返回为空，已使用本地 fallback 规划器。"
+      };
     }
 
     const parsed = JSON.parse(content) as { plans?: unknown };
-    return validatePlans(parsed.plans, intent);
-  } catch {
-    return null;
+    const plans = validatePlans(parsed.plans, intent);
+    if (!plans) {
+      return {
+        plans: null,
+        fallbackReason: "OpenAI 返回内容没有通过结构化校验，已使用本地 fallback 规划器。"
+      };
+    }
+    return { plans };
+  } catch (error) {
+    const reason = formatOpenAiError(error);
+    console.warn("[AI Gift Box] OpenAI plan generation failed:", reason);
+    return {
+      plans: null,
+      fallbackReason: `OpenAI 调用失败：${reason}。已使用本地 fallback 规划器。`
+    };
   }
 }
 
@@ -316,6 +341,18 @@ function total(productIds: string[], field: "costUsd" | "suggestedPriceUsd") {
 
 function money(value: number) {
   return Math.round(value * 100) / 100;
+}
+
+function formatOpenAiError(error: unknown) {
+  const details = error as { status?: unknown; code?: unknown; type?: unknown; message?: unknown };
+  const parts = [
+    typeof details.status === "number" ? `HTTP ${details.status}` : "",
+    typeof details.code === "string" ? details.code : "",
+    typeof details.type === "string" ? details.type : "",
+    typeof details.message === "string" ? details.message : error instanceof Error ? error.message : ""
+  ].filter(Boolean);
+
+  return (parts.join(" · ") || "未知错误").slice(0, 240);
 }
 
 function textOr(value: unknown, fallback: string) {

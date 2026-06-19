@@ -19,7 +19,8 @@ export async function POST(request: Request) {
     plans: result.plans,
     createdAt: new Date().toISOString(),
     source: result.source,
-    memoryUsed: memories.length
+    memoryUsed: memories.length,
+    fallbackReason: result.fallbackReason
   };
 
   await saveSession(session);
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
     sessionId: session.id,
     source: session.source,
     memoryUsed: memories.length,
+    fallbackReason: session.fallbackReason,
     plans: session.plans
   });
 }

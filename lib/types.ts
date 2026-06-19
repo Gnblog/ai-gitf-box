@@ -35,6 +35,7 @@ export type GiftSession = {
   createdAt: string;
   source: "openai" | "fallback";
   memoryUsed?: number;
+  fallbackReason?: string;
 };
 
 export type GiftRecord = {

@@ -37,7 +37,7 @@ export async function saveGift(gift: GiftRecord, memory: RelationshipMemory) {
   });
 }
 
-export async function updateSessionPlans(sessionId: string, plans: GiftPlan[], source: GiftSession["source"], memoryUsed: number) {
+export async function updateSessionPlans(sessionId: string, plans: GiftPlan[], source: GiftSession["source"], memoryUsed: number, fallbackReason?: string) {
   return mutateDb((db) => {
     const session = db.sessions.find((item) => item.id === sessionId);
     if (!session) {
@@ -47,6 +47,7 @@ export async function updateSessionPlans(sessionId: string, plans: GiftPlan[], s
     session.plans = plans;
     session.source = source;
     session.memoryUsed = memoryUsed;
+    session.fallbackReason = source === "fallback" ? fallbackReason : undefined;
     return localizeSession(session);
   });
 }
