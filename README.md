@@ -1,6 +1,6 @@
 # AI Gift Box
 
-一个简单的 AI 礼盒 MVP：用户输入送礼需求，系统从固定商品库里生成 3 个结构化礼盒方案，用户选择其中一个后进入模拟 Shopify 下单链路，并生成收礼人 Gift Link 和基础关系记忆。
+一个简单的 AI 礼盒 MVP：用户输入送礼需求，系统从固定商品库里生成 3 个结构化礼盒方案，用户选择其中一个后进入模拟 Shopify 下单链路，并生成收礼人 Gift Link 和基础 relationship memory。
 
 这个产品不是普通货架电商。用户不需要自己筛商品，而是输入送礼 context；AI 的职责是把关系、场景、喜好和预算转成可购买、可解释的礼盒组合。
 
@@ -16,51 +16,80 @@
    - relationship memory 记录
 6. 收礼人打开 `/gift/[giftId]`，看到祝福语、礼盒内容，并模拟填写收货信息。
 
+## 核心能力
+
+- 生成 3 个可购买、可解释的礼盒方案
+- 只从本地商品库选品，避免 AI 编造商品
+- 支持 OpenAI 模式和本地 fallback 模式双轨运行
+- 选择礼盒后生成 mock checkout 和收礼人 Gift Link
+- 记录 relationship memory，后续生成时尽量避开重复商品
+- 支持编辑祝福语、包装备注、收礼人偏好和 mock webhook 状态流转
+
 ## 技术选型
 
-- Next.js App Router (15.3.4)
+- Next.js App Router 15.3.4
+- React 19
 - TypeScript
 - Tailwind CSS
-- OpenAI 兼容 SDK 调用
+- OpenAI Node SDK
 - `.local-data/gift-box-db.json` 本地 JSON demo 存储
 
-## 环境要求
+## 运行要求
 
-**Node.js 版本**: >= 18.18.0（推荐使用 v22.22.1）
+- Node.js `>= 18.18.0`
+- 推荐 Node.js `22.x`
+- npm
 
 检查版本：
+
 ```bash
-node --version
+node -v
+npm -v
 ```
 
-如果版本低于 18.18.0，使用 nvm 切换：
+如果需要用 `nvm` 安装或切换 Node：
+
 ```bash
+nvm install 22
 nvm use 22
-# 或者
-export PATH="/Users/guolei/.nvm/versions/node/v22.22.1/bin:$PATH"
+nvm alias default 22
 ```
 
-## 运行方式
+国内网络如需切换 npm 镜像：
+
+```bash
+npm config set registry https://registry.npmmirror.com
+```
+
+## 本地开发
+
+1. 安装依赖
 
 ```bash
 npm install
+```
+
+2. 按需配置环境变量
+
+```bash
+cp .env.example .env.local
+```
+
+3. 启动开发服务器
+
+```bash
 npm run dev
 ```
 
-打开：
+4. 打开页面
 
 ```text
 http://localhost:3000
 ```
 
-## 环境变量配置（可选）
+## 环境变量配置
 
-复制示例配置：
-```bash
-cp .env.example .env.local
-```
-
-编辑 `.env.local`，配置 OpenAI API Key（可选）：
+`.env.local` 中可配置：
 
 ```bash
 OPENAI_API_KEY=sk-your-api-key-here
@@ -68,9 +97,11 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-**说明**：
-- 如果没有配置 `OPENAI_API_KEY`，系统会自动使用本地 Fallback Planner
-- Fallback Planner 使用智能算法生成方案，保证 demo 100% 可运行
+说明：
+
+- 不配置 `OPENAI_API_KEY` 时，系统会自动使用本地 fallback planner
+- 配置了 `OPENAI_API_KEY` 后，优先调用 OpenAI 生成更个性化的方案
+- OpenAI 调用失败时也会自动降级到 fallback planner
 - 两种模式都保证只从商品库选择，不会编造商品
 
 ## 商品库设计
@@ -87,7 +118,7 @@ OPENAI_MODEL=gpt-4o-mini
 - `tags`
 - `occasions`
 
-商品标签和适合场景都使用中文，方便 AI 和 fallback planner 理解“可爱、温暖、手工感、搬新家”等送礼信号。商品库由 15 个核心商品和 50 个扩展 mock 商品组成；运行时每个商品都有完整的名称、图片、成本、建议售价、标签和场景。
+商品标签和适合场景都使用中文，方便 AI 和 fallback planner 理解“可爱、温暖、手工感、搬新家”等送礼信号。商品库由核心商品和扩展 mock 商品组成；运行时每个商品都有完整的名称、图片、成本、建议售价、标签和场景。
 
 ## AI 如何生成方案
 
@@ -111,6 +142,16 @@ AI 不是自由聊天，而是结构化决策生成器。
 - 优先避开 relationship memory 中已经送过的商品
 
 所以 AI 可以负责组合、解释、利用历史偏好和避免重复推荐，但商品事实由商品库决定。
+
+## 主要业务流程
+
+1. 用户在 `/` 填写送礼需求
+2. `POST /api/generate-plans` 生成 3 个礼盒方案
+3. 用户在 `/plans/[sessionId]` 对比和选择方案
+4. `POST /api/select-plan` 创建 gift record、Gift Link 和 relationship memory
+5. 用户进入 `/checkout/mock` 模拟下单流程
+6. 收礼人打开 `/gift/[giftId]` 查看礼盒并补充偏好
+7. `/memory` 页面查看历史送礼记录
 
 ## Shopify 链路
 
@@ -148,15 +189,44 @@ AI 不是自由聊天，而是结构化决策生成器。
 
 当前版本已经把这些 memory 接入生成链路：有 OpenAI key 时会把 memory 放入 prompt；没有 key 时 fallback planner 也会对历史已送商品降权，并在推荐理由中说明是否参考了历史记录。
 
+## API 一览
+
+- `POST /api/generate-plans`：生成礼盒方案
+- `POST /api/regenerate-plans`：基于同一意图重新生成方案
+- `POST /api/select-plan`：选择礼盒方案并创建 Gift Link
+- `POST /api/update-gift`：更新祝福语和包装备注
+- `POST /api/recipient-preferences`：保存收礼人偏好
+- `POST /api/shopify-webhook/mock`：模拟支付和履约事件
+
+## 数据存储
+
+项目默认不依赖 MySQL、Redis 或外部数据库，数据写入：
+
+```text
+.local-data/gift-box-db.json
+```
+
+包含三类数据：
+
+- `sessions`：礼盒生成会话
+- `gifts`：已选择的礼盒记录
+- `memories`：relationship memory
+
+部署时需要注意：
+
+- 项目目录必须可写
+- 单机部署最合适
+- 如果重装或迁移服务器，记得备份 `.local-data`
+
 ## 二期 demo 能力
 
 当前版本已补充：
 
-- 重新生成方案：在方案页点击“重新生成方案”，仍然只从商品库选择，并继续使用 relationship memory。
-- 根据历史避免重复：OpenAI prompt 和 fallback planner 都会读取历史已送 product ids；fallback 会强降权历史商品。
-- 编辑祝福语和包装备注：在模拟 Shopify 下单页保存，Gift Link 会同步更新。
-- 收礼人偏好授权：在 Gift Link 页面模拟收礼人授权补充偏好，写回 gift record 和 relationship memory。
-- 模拟 Shopify webhook：在模拟下单页点击“模拟支付成功”或“模拟履约完成”，订单状态会写回 gift record。
+- 重新生成方案：在方案页点击“重新生成方案”，仍然只从商品库选择，并继续使用 relationship memory
+- 根据历史避免重复：OpenAI prompt 和 fallback planner 都会读取历史已送 product ids；fallback 会强降权历史商品
+- 编辑祝福语和包装备注：在模拟 Shopify 下单页保存，Gift Link 会同步更新
+- 收礼人偏好授权：在 Gift Link 页面模拟收礼人授权补充偏好，写回 gift record 和 relationship memory
+- 模拟 Shopify webhook：在模拟下单页点击“模拟支付成功”或“模拟履约完成”，订单状态会写回 gift record
 
 查看页面：
 
@@ -164,52 +234,56 @@ AI 不是自由聊天，而是结构化决策生成器。
 /memory
 ```
 
-## 哪些地方是 mock
+## 验证方式
+
+### 自动验证
+
+```bash
+chmod +x verify.sh
+./verify.sh
+```
+
+### 类型检查
+
+```bash
+npm run typecheck
+```
+
+### 手动检查重点
+
+- 首页是否能正常提交送礼需求
+- 是否能生成 3 个不同的方案
+- 是否能选择方案并跳到 mock checkout
+- Gift Link 页面是否能正常打开
+- `/memory` 页面是否能看到历史记录
+
+## 项目结构
+
+```text
+app/                  Next.js 页面和 API
+components/           前端组件
+lib/                  商品库、规划器、memory、存储逻辑
+.local-data/          本地 JSON 数据目录（运行后生成）
+.env.example          环境变量示例
+verify.sh             自动化验证脚本
+README.md             项目主文档
+```
+
+## 当前实现边界
+
+当前版本仍然是 demo / MVP，以下能力为 mock 或未接入真实服务：
 
 - 本地 JSON 存储
 - Shopify checkout
 - Shopify webhook 签名校验
 - 收礼人领取表单
 - 商品库存和采购
-- 订单履约
+- 支付、税费、物流、履约
+- 用户登录和权限体系
 - 定时提醒
-- 用户登录和权限
 
-## 验证状态
 
-✅ **项目验证完成** (2026-06-19)
 
-所有核心功能和二期功能已验证通过。详见：[VERIFICATION_REPORT.md](VERIFICATION_REPORT.md)
+### 项目为什么在没配 OpenAI Key 时也能运行？
 
-**验证内容**：
-- ✅ 生成礼盒方案 API（Fallback 和 OpenAI 模式）
-- ✅ 选择方案并创建 Gift Link
-- ✅ 编辑祝福语和包装备注
-- ✅ 收礼人偏好授权
-- ✅ 模拟 Shopify Webhook
-- ✅ 重新生成方案（避免历史重复）
-- ✅ Relationship Memory 系统
-- ✅ 数据存储完整性
-- ✅ TypeScript 类型检查
-- ✅ 商品库防编造机制
-
-**快速验证**：
-```bash
-# 运行自动化验证脚本
-./verify.sh
-```
-
-## 如果继续做 2 周
-
-我会优先补：
-
-1. ✅ ~~用户编辑祝福语和包装备注~~ (已完成)
-2. ✅ ~~用户重新生成方案，但仍限制在商品库内~~ (已完成)
-3. ✅ ~~根据历史记录避免重复推荐~~ (已完成)
-4. ✅ ~~模拟 Shopify webhook，把订单状态写回 gift record~~ (已完成)
-5. ✅ ~~模拟用户授权系统，让收礼人补充偏好~~ (已完成)
-6. Share Center：copy link / email / SMS / social message 预览
-7. Admin / debug 页面：展示商品库、成本、毛利、prompt 和模型 JSON
-8. OpenAI 调用增强：重试逻辑、超时配置、错误日志
-9. API Rate Limiting：防止滥用
-10. 真实 Shopify 集成：Storefront API + Webhook 签名验证
+因为项目内置了 fallback planner，会在缺少 `OPENAI_API_KEY` 或 OpenAI 调用失败时自动接管生成逻辑。
